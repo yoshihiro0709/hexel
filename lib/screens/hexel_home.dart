@@ -5,8 +5,10 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../core/app_info.dart';
 import '../core/binary_document.dart';
 import '../core/encoding.dart';
+import '../core/value_inspector.dart';
 import '../theme/hexel_theme.dart';
 import '../widgets/about_dialog.dart';
 import '../widgets/diff_view.dart';
@@ -14,6 +16,7 @@ import '../widgets/goto_dialog.dart';
 import '../widgets/hex_editor_controller.dart';
 import '../widgets/hex_editor_view.dart';
 import '../widgets/search_replace_bar.dart';
+import '../widgets/value_inspector_bar.dart';
 
 class HexelHomeScreen extends StatefulWidget {
   const HexelHomeScreen({
@@ -39,6 +42,12 @@ class _HexelHomeScreenState extends State<HexelHomeScreen> {
 
   bool _showSearchBar = false;
   bool _showReplaceRow = false;
+  bool _showInspectorBar = false;
+  InspectorConfig _inspectorConfig = const InspectorConfig(
+    endian: InspectorEndian.little,
+    bitWidth: InspectorBitWidth.bits16,
+    valueType: InspectorValueType.signed,
+  );
   bool _isDiffMode = false;
   bool _isDraggingFile = false;
 
@@ -331,6 +340,29 @@ class _HexelHomeScreenState extends State<HexelHomeScreen> {
     }
   }
 
+  void _openInspectorWithConfig(InspectorConfig config) {
+    final ctrl = _activeController;
+    if (ctrl == null) return;
+    final baseOffset = ctrl.hasSelection ? ctrl.selectionStart : ctrl.cursorOffset;
+    setState(() {
+      _inspectorConfig = config;
+      _showInspectorBar = true;
+    });
+    if (ctrl.document.length > 0) {
+      ctrl.selectRange(baseOffset, config.bitWidth.byteLength);
+    }
+  }
+
+  void _stepInspector(int direction) {
+    final ctrl = _activeController;
+    if (ctrl == null || ctrl.document.length == 0) return;
+    final step = _inspectorConfig.bitWidth.byteLength;
+    final baseOffset = ctrl.hasSelection ? ctrl.selectionStart : ctrl.cursorOffset;
+    final nextOffset = (baseOffset + direction * step).clamp(0, ctrl.document.length - 1);
+    ctrl.selectRange(nextOffset, step);
+    _editorViewKey.currentState?.scrollToOffset(nextOffset);
+  }
+
   void _toggleDiffMode() {
     if (_tabs.isEmpty) {
       _showSnack('比較するファイルをまず開いてください');
@@ -427,6 +459,7 @@ class _HexelHomeScreenState extends State<HexelHomeScreen> {
                               bytesPerRow: _bytesPerRow,
                               addressBase: _addressBase,
                               onToggleAddressBase: _toggleAddressBase,
+                              onInspectValue: _openInspectorWithConfig,
                               onOpenFind: () => setState(() {
                                 _showSearchBar = true;
                                 _showReplaceRow = false;
@@ -439,6 +472,19 @@ class _HexelHomeScreenState extends State<HexelHomeScreen> {
                               onSave: _saveActive,
                             ),
                 ),
+                if (_showInspectorBar && activeCtrl != null && !_isDiffMode)
+                  ValueInspectorBar(
+                    controller: activeCtrl,
+                    config: _inspectorConfig,
+                    onConfigChanged: _openInspectorWithConfig,
+                    onStepPrev: () => _stepInspector(-1),
+                    onStepNext: () => _stepInspector(1),
+                    onClose: () {
+                      setState(() => _showInspectorBar = false);
+                      activeCtrl.clearSelection();
+                      _editorViewKey.currentState?.requestFocus();
+                    },
+                  ),
                 _buildStatusBar(colors, activeCtrl),
               ],
             ),
@@ -853,7 +899,7 @@ class _HexelHomeScreenState extends State<HexelHomeScreen> {
           children: [
             Text('Ready', style: mono),
             const Spacer(),
-            Text('Hexel v0.1.0', style: mono),
+            Text('Hexel v${HexelAppInfo.version}', style: mono),
           ],
         ),
       );

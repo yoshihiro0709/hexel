@@ -6,6 +6,7 @@ import 'package:hexel/core/binary_document.dart';
 import 'package:hexel/core/diff_engine.dart';
 import 'package:hexel/core/encoding.dart';
 import 'package:hexel/core/search_engine.dart';
+import 'package:hexel/core/value_inspector.dart';
 import 'package:hexel/widgets/hex_editor_controller.dart';
 
 void main() {
@@ -172,6 +173,106 @@ void main() {
       ctrl.inputHexNibble(0xB);
       expect(ctrl.cursorOffset, 2);
       expect(doc.readBytes(0, doc.length), [0xAA, 0xBB]);
+    });
+  });
+
+  group('ValueInspectorEngine', () {
+    test('decodes Little/Big endian signed/unsigned/float accurately', () {
+      // 0xFE, 0xFF = -2 (int16 LE), 65534 (uint16 LE), -257 (int16 BE), 65279 (uint16 BE)
+      // 0x00, 0x00, 0x80, 0x3F = 1.0 (float32 LE)
+      final doc = BinaryDocument.fromBytes(Uint8List.fromList([
+        0xFE, 0xFF,
+        0x00, 0x00, 0x80, 0x3F,
+      ]));
+
+      final leSigned = ValueInspectorEngine.decode(
+        doc,
+        0,
+        const InspectorConfig(
+          endian: InspectorEndian.little,
+          bitWidth: InspectorBitWidth.bits16,
+          valueType: InspectorValueType.signed,
+        ),
+      );
+      expect(leSigned.rawValue, '-2');
+
+      final leUnsigned = ValueInspectorEngine.decode(
+        doc,
+        0,
+        const InspectorConfig(
+          endian: InspectorEndian.little,
+          bitWidth: InspectorBitWidth.bits16,
+          valueType: InspectorValueType.unsigned,
+        ),
+      );
+      expect(leUnsigned.formattedValue, '65,534');
+
+      final beSigned = ValueInspectorEngine.decode(
+        doc,
+        0,
+        const InspectorConfig(
+          endian: InspectorEndian.big,
+          bitWidth: InspectorBitWidth.bits16,
+          valueType: InspectorValueType.signed,
+        ),
+      );
+      expect(beSigned.rawValue, '-257');
+
+      final f32 = ValueInspectorEngine.decode(
+        doc,
+        2,
+        const InspectorConfig(
+          endian: InspectorEndian.little,
+          bitWidth: InspectorBitWidth.bits32,
+          valueType: InspectorValueType.float,
+        ),
+      );
+      expect(double.parse(f32.rawValue), closeTo(1.0, 1e-6));
+    });
+
+    test('decodes 24-bit ADS1294, 12-bit BM1422, and 14-bit left-justified STM IMU', () {
+      final doc = BinaryDocument.fromBytes(Uint8List.fromList([
+        0x80, 0x00, 0x00, // ADS1294 24-bit BE signed = -8,388,608
+        0xFF, 0x0F, // BM1422 12-bit LE signed (right-aligned) = -1
+        0xFC, 0xFF, // STM IMU 14-bit LE signed (left-justified >> 2) = -1
+      ]));
+
+      final ads = ValueInspectorEngine.decode(
+        doc,
+        0,
+        const InspectorConfig(
+          endian: InspectorEndian.big,
+          bitWidth: InspectorBitWidth.bits24,
+          valueType: InspectorValueType.signed,
+        ),
+      );
+      expect(ads.rawValue, '-8388608');
+      expect(ads.formattedValue, '-8,388,608');
+
+      final bm = ValueInspectorEngine.decode(
+        doc,
+        3,
+        const InspectorConfig(
+          endian: InspectorEndian.little,
+          bitWidth: InspectorBitWidth.bits16,
+          valueType: InspectorValueType.signed,
+          effectiveBits: 12,
+        ),
+      );
+      expect(bm.rawValue, '-1');
+
+      final stm = ValueInspectorEngine.decode(
+        doc,
+        5,
+        const InspectorConfig(
+          endian: InspectorEndian.little,
+          bitWidth: InspectorBitWidth.bits16,
+          valueType: InspectorValueType.signed,
+          effectiveBits: 14,
+          rightShift: 2,
+        ),
+      );
+      expect(stm.rawValue, '-1');
     });
   });
 }

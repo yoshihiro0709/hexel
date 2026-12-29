@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../core/diff_engine.dart';
 import '../core/encoding.dart';
 import '../core/search_engine.dart';
+import '../core/value_inspector.dart';
 import '../theme/hexel_theme.dart';
 import 'hex_editor_controller.dart';
 
@@ -38,6 +39,7 @@ class HexEditorView extends StatefulWidget {
     this.onSave,
     this.onDocumentEdited,
     this.onToggleAddressBase,
+    this.onInspectValue,
   });
 
   final HexEditorController controller;
@@ -56,6 +58,7 @@ class HexEditorView extends StatefulWidget {
   final VoidCallback? onSave;
   final VoidCallback? onDocumentEdited;
   final VoidCallback? onToggleAddressBase;
+  final ValueChanged<InspectorConfig>? onInspectValue;
 
   @override
   State<HexEditorView> createState() => HexEditorViewState();
@@ -68,6 +71,7 @@ class HexEditorViewState extends State<HexEditorView> with TextInputClient {
   bool _ownsHScrollController = false;
   final FocusNode _focusNode = FocusNode(debugLabel: 'HexEditorView');
   final GlobalKey _paintAreaKey = GlobalKey();
+  final MenuController _contextMenuController = MenuController();
 
   TextInputConnection? _textInputConnection;
   TextEditingValue _currentEditingValue = TextEditingValue.empty;
@@ -636,6 +640,88 @@ class HexEditorViewState extends State<HexEditorView> with TextInputClient {
     return null;
   }
 
+  List<Widget> _buildContextMenuChildren() {
+    SubmenuButton buildWidthMenu(InspectorEndian endian, InspectorBitWidth width) {
+      final items = <Widget>[
+        MenuItemButton(
+          onPressed: () {
+            widget.onInspectValue?.call(InspectorConfig(
+              endian: endian,
+              bitWidth: width,
+              valueType: InspectorValueType.signed,
+            ));
+          },
+          child: Text('符号あり (int${width.bits})'),
+        ),
+        MenuItemButton(
+          onPressed: () {
+            widget.onInspectValue?.call(InspectorConfig(
+              endian: endian,
+              bitWidth: width,
+              valueType: InspectorValueType.unsigned,
+            ));
+          },
+          child: Text('符号なし (uint${width.bits})'),
+        ),
+      ];
+      if (width.supportsFloat) {
+        items.add(
+          MenuItemButton(
+            onPressed: () {
+              widget.onInspectValue?.call(InspectorConfig(
+                endian: endian,
+                bitWidth: width,
+                valueType: InspectorValueType.float,
+              ));
+            },
+            child: Text('浮動小数 (float${width.bits})'),
+          ),
+        );
+      }
+      return SubmenuButton(
+        menuChildren: items,
+        child: Text(width.label),
+      );
+    }
+
+    SubmenuButton buildEndianMenu(InspectorEndian endian) {
+      return SubmenuButton(
+        menuChildren: [
+          for (final w in InspectorBitWidth.values) buildWidthMenu(endian, w),
+        ],
+        child: Text('${endian.label} Endian'),
+      );
+    }
+
+    return [
+      if (widget.onInspectValue != null)
+        SubmenuButton(
+          leadingIcon: const Icon(Icons.calculate_outlined, size: 17),
+          menuChildren: [
+            buildEndianMenu(InspectorEndian.little),
+            buildEndianMenu(InspectorEndian.big),
+          ],
+          child: const Text('10進数表示'),
+        ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.copy, size: 16),
+        onPressed: () {
+          final hex = widget.controller.copyHexString();
+          if (hex.isNotEmpty) {
+            Clipboard.setData(ClipboardData(text: hex));
+          }
+        },
+        child: const Text('16進数をコピー'),
+      ),
+      if (widget.onOpenGoto != null)
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.my_location, size: 16),
+          onPressed: widget.onOpenGoto,
+          child: const Text('アドレスへジャンプ...'),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<HexelColors>()!;
@@ -645,7 +731,10 @@ class HexEditorViewState extends State<HexEditorView> with TextInputClient {
       focusNode: _focusNode,
       autofocus: true,
       onKeyEvent: _handleKeyEvent,
-      child: LayoutBuilder(
+      child: MenuAnchor(
+        controller: _contextMenuController,
+        menuChildren: _buildContextMenuChildren(),
+        child: LayoutBuilder(
         builder: (context, constraints) {
           final viewportWidth = math.max(1.0, constraints.maxWidth - 14);
           final needsHScroll = metrics.totalWidth > viewportWidth;
@@ -711,7 +800,18 @@ class HexEditorViewState extends State<HexEditorView> with TextInputClient {
                         PointerDeviceKind.stylus,
                         PointerDeviceKind.invertedStylus,
                       },
+                      onSecondaryTapUp: (details) {
+                        _focusNode.requestFocus();
+                        final hit = _hitTest(details.localPosition, metrics);
+                        if (hit != null) {
+                          widget.controller.setCursor(hit.offset, pane: hit.pane);
+                        }
+                        _contextMenuController.open(position: details.localPosition);
+                      },
                       onTapDown: (details) {
+                        if (_contextMenuController.isOpen) {
+                          _contextMenuController.close();
+                        }
                         _focusNode.requestFocus();
                         // Clicking the Offset header toggles HEX / DEC address display
                         if (details.localPosition.dy < _headerHeight &&
@@ -832,6 +932,7 @@ class HexEditorViewState extends State<HexEditorView> with TextInputClient {
             ),
           );
         },
+        ),
       ),
     );
   }
