@@ -1,6 +1,6 @@
 # Hexel
 
-**Hexel** は、名作バイナリーエディター Stirling の軽快な操作感をベースに、現代の使いやすさを備えた **Windows / macOS 対応クロスプラットフォーム バイナリーエディター**（Flutter製）です。
+**Hexel** は、名作バイナリーエディター Stirling の軽快な操作感をベースに、現代の使いやすさを備えた **Windows / macOS / Linux 対応クロスプラットフォーム バイナリーエディター**（Flutter製）です。
 
 ## 主な機能
 
@@ -35,6 +35,12 @@
 - **macOS (`hexel-macos.zip`)**
   - 解凍して `Hexel.app` を起動します。
   - 未署名アプリのため初回起動時に「開発元を検証できないため開けません」と表示された場合は、**「システム設定」→「プライバシーとセキュリティ」→「このまま開く」** から起動してください。
+- **Linux (`hexel-linux-x64.tar.gz`)**
+  - 解凍して `./hexel` を起動します（GTK3 環境が必要です）。
+    ```bash
+    mkdir hexel && tar -xzf hexel-linux-x64.tar.gz -C hexel
+    ./hexel/hexel
+    ```
 
 ## 主なショートカット
 
@@ -59,6 +65,9 @@ flutter build windows --release
 
 # macOS
 flutter build macos --release
+
+# Linux
+flutter build linux --release
 ```
 
 ## リリース手順（GitHub Actions 自動ビルド）

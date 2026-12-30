@@ -1,4 +1,4 @@
-name: Build & Release (Windows & macOS)
+name: Build & Release (Windows, macOS & Linux)
 
 on:
   workflow_dispatch:
@@ -49,9 +49,33 @@ jobs:
           name: hexel-macos
           path: hexel-macos.zip
 
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: flutter build linux --release
+      - name: Package Linux tar.gz
+        run: |
+          cd build/linux/x64/release/bundle
+          tar -czf "$GITHUB_WORKSPACE/hexel-linux-x64.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hexel-linux-x64
+          path: hexel-linux-x64.tar.gz
+
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ build-windows, build-macos ]
+    needs: [ build-windows, build-macos, build-linux ]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -64,3 +88,4 @@ jobs:
           files: |
             artifacts/hexel-windows-x64/hexel-windows-x64.zip
             artifacts/hexel-macos/hexel-macos.zip
+            artifacts/hexel-linux-x64/hexel-linux-x64.tar.gz

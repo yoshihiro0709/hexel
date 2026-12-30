@@ -2,7 +2,7 @@
 /// Update [repositoryUrl] and [donateUrl] with your own URLs before publishing.
 class HexelAppInfo {
   static const String appName = 'Hexel';
-  static const String version = '0.2.0';
+  static const String version = '0.3.0';
   static const String tagline = '令和のクロスプラットフォーム バイナリーエディター';
 
   static const String repositoryUrl = 'https://github.com/yoshihiro0709/hexel';
