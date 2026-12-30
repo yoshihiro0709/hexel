@@ -3,7 +3,6 @@ name: Build & Release (Windows, macOS & Linux)
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
     tags: [ 'v*' ]
 
 permissions:
@@ -30,7 +29,7 @@ jobs:
           path: hexel-windows-x64.zip
 
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
